@@ -1,0 +1,197 @@
+---
+title: "**Phylogenetic reconstruction**"
+author: "Lilian Melo _ LRFM2026
+date: "13/03/2026"
+output: html_document
+---
+
+
+```{r}
+
+# upload packages for phylogenetic reconstruction
+library("phytools")
+library("ape")
+library("geiger")
+
+# upload phylogeny files
+
+tree <- read.tree(choose.files())
+tree
+str(tree)
+tree$tip.label
+
+# upload morphological data files
+
+traits <- read.csv2(choose.files(), header=TRUE)
+str(traits)
+summary(traits)
+
+traits$fruit_type<- as.factor(traits$fruit_type)
+traits$color<- as.factor(traits$color)
+traits$length.max_mm<- as.factor(traits$length.max_mm)
+
+#to compare files
+traits$species
+rownames(traits) <- traits$species
+traits
+
+library(picante)
+
+x <- match.phylo.data(tree, traits)
+x
+tree3 <- x$phy
+traits2 <- x$data
+name.check(tree3, traits2) #pacote geiger
+traits2
+
+#petals color
+c<- traits2$color
+names(c)<- traits2$species
+tree3$tip.label
+name.check(tree3,c)
+c
+
+#fruit_type
+f<- traits2$fruit_type
+names(f)<- traits2$species
+tree3$tip.label
+name.check(tree3,f)
+f
+
+#petal size
+p<- traits2$length.max_mm
+names(p)<- traits2$species
+tree3$tip.label
+name.check(tree3,p)
+p
+
+```
+ ## To estimate the values of continuous attributes in ancestral nodes, we need to find the values that have the highest probability according to our chosen model. These will be the most probable estimates.
+
+### fastAnc => This function performs a (reasonably) fast estimate of the ancestral ML states for a continuous trait by leveraging the fact that the state calculated for the root node of the tree during Felsenstein's (1985) contrast algorithm is also the MLE of the root node.
+
+```{r}
+library("phytools")
+#petal size (p)
+
+fit <- fastAnc(tree3,p,vars=TRUE,CI=TRUE)
+fit
+str(fit)
+
+#vars = node value variation
+#ci = shows the confidence interval for each node
+#fan
+
+obj2<-contMap(tree3,p,plot=FALSE,res=100, sig=2,lims=NULL)
+#plot(obj2,type="fan",legend=0.7*max(nodeHeights(tree3)),
+     #fsize=0.2, ftype="i", lwd=2)
+
+#phylogram
+
+plot(obj2,type="phylogram",legend=0.7*max(nodeHeights(tree3)),
+     fsize=0.2, ftype="i", lwd=2)
+
+```
+
+## Simulate stochastic character maps on a phylogenetic tree or trees
+
+### Make.simmap => This function performs stochastic mapping using several different alternative methods.
+
+```{r}
+
+#stochastic mapping
+#petals color (c)
+
+ytreeARD <- make.simmap(tree3, c, model="ARD", nsim=1000)
+objARD <-summary(ytreeARD,plot=FALSE)
+objARD
+
+ytreeER <- make.simmap(tree3,c, model="ER", nsim=1000)
+objER <-summary(ytreeER,plot=FALSE)
+objER
+
+ytreeSYM <- make.simmap(tree3,c, model="SYM", nsim=1000)
+objSYM <-summary(ytreeSYM,plot=FALSE)
+objSYM
+
+library(phytools)
+
+# Ajustar modelos
+fit_ER  <- fitMk(tree3, c, model = "ER")
+fit_SYM <- fitMk(tree3, c, model = "SYM")
+fit_ARD <- fitMk(tree3, c, model = "ARD")
+# Guardar modelos em uma lista
+models <- list(
+  ER = fit_ER,
+  SYM = fit_SYM,
+  ARD = fit_ARD
+)
+
+# Extrair informações
+models <- list(ER=fit_ER, SYM=fit_SYM, ARD=fit_ARD)
+
+# Extrair logLik com logLik()
+logLik_vec <- sapply(models, function(x) as.numeric(logLik(x)))
+
+# Extrair número de parâmetros usando AIC (AIC = 2k - 2 logLik)
+# k = (AIC + 2*logLik)/2
+k_vec <- sapply(models, function(x) (AIC(x) + 2*as.numeric(logLik(x)))/2 )
+
+# Criar tabela
+model_table <- data.frame(
+  Model = names(models),
+  k = k_vec,
+  logLik = logLik_vec,
+  AIC = sapply(models, AIC)
+)
+
+# Calcular delta AIC
+model_table$deltaAIC <- model_table$AIC - min(model_table$AIC)
+
+# Ordenar por AIC
+model_table <- model_table[order(model_table$AIC),]
+
+model_table
+
+model_table$AIC_weight <- exp(-0.5 * model_table$deltaAIC) /
+  sum(exp(-0.5 * model_table$deltaAIC))
+write.csv(model_table, 
+          "model_comparison_flower_color.csv",
+          row.names = FALSE)
+
+```
+
+### contMap => The function plots a tree with a mapped continuous character.
+#### The mapping is achieved by estimating states in internal nodes using ML with fastAnc - Felsenstein (1985).
+
+```{r}  
+
+#plot with separate categories
+
+library(ape)
+
+traits2[,4] -> color
+
+names(color) <- rownames(traits2)
+
+cols<-setNames(c("white", "purple"), sort(unique(color)))
+
+#plot best model - ARD
+
+plot(objARD,type="phylogram",colors=cols, cex=0.2, outline=F, ftype="off",lwd = 1, show.node.label = F)
+
+
+```
+
+
+### http://www.phytools.org/Cordoba2017/ex/8/Anc-states-discrete.html
+
+```
+
+## installing/loading the package:
+if(!require(installr)) { install.packages("installr"); require(installr)} #load / install+load installr
+ 
+## Installing pandoc
+install.pandoc()
+
+
